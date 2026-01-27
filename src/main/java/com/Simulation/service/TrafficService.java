@@ -7,6 +7,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import com.Simulation.model.Intersection;
+import com.Simulation.model.LaneDirection;
 import com.Simulation.model.Vehicle;
 import com.Simulation.model.VehicleType;
 
@@ -34,7 +35,10 @@ public class TrafficService {
     public void maybeAddVehicle() {
         // Add a vehicle with a 50% chance
         if (ThreadLocalRandom.current().nextBoolean()) {
-            addVehicle(VehicleType.random());
+            LaneDirection direction = ThreadLocalRandom.current().nextBoolean()
+                    ? LaneDirection.HORIZONTAL
+                    : LaneDirection.VERTICAL;
+            addVehicle(VehicleType.random(), direction);
         }
     }
 
@@ -43,22 +47,26 @@ public class TrafficService {
     }
 
     public void changeSignal() {
-        intersection.getTrafficLight().changeState();
+        intersection.advanceSignals();
         lastSignalChange = System.currentTimeMillis();
     }
 
     public void addVehicle(VehicleType type) {
+        addVehicle(type, LaneDirection.HORIZONTAL);
+    }
+
+    public void addVehicle(VehicleType type, LaneDirection direction) {
         Vehicle newVehicle = new Vehicle(
                 UUID.randomUUID().toString(),
                 type
         );
 
-        Vehicle lastVehicle = intersection.getLane().getLastVehicle();
+        Vehicle lastVehicle = intersection.getLane(direction).getLastVehicle();
         if (lastVehicle != null) {
             newVehicle.setPosition(lastVehicle.getPosition() - Intersection.VEHICLE_SPACING);
         }
         // If no last vehicle, position will be the default -1 from the constructor
 
-        intersection.getLane().addVehicle(newVehicle);
+        intersection.getLane(direction).addVehicle(newVehicle);
     }
 }

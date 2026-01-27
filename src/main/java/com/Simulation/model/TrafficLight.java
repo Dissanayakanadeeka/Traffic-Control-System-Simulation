@@ -15,6 +15,10 @@ public class TrafficLight {
         this.currentState = currentState.next();
     }
 
+    public void setState(SignalState state) {
+        this.currentState = state;
+    }
+
     public String getCurrentColor() {
         return currentState.getColor();
     }

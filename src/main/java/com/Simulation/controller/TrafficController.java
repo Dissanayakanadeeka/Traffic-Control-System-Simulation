@@ -1,6 +1,7 @@
 package com.Simulation.controller;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.web.bind.annotation.GetMapping;
@@ -9,6 +10,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.Simulation.model.Intersection;
+import com.Simulation.model.LaneDirection;
+import com.Simulation.model.Vehicle;
 import com.Simulation.model.VehicleType;
 import com.Simulation.service.TrafficService;
 
@@ -24,22 +28,42 @@ public class TrafficController {
 
     // GET current simulation status
     @GetMapping("/status")
-public Map<String, Object> getStatus() {
-    Map<String, Object> map = new HashMap<>();
-    map.put("signal", trafficService.getIntersection().getTrafficLight().getCurrentColor());
+    public Map<String, Object> getStatus() {
+        Map<String, Object> map = new HashMap<>();
+        Intersection intersection = trafficService.getIntersection();
 
-    var vehicles = trafficService.getIntersection().getLane().getVehicles();
-    var vehicleList = vehicles.stream()
-            .map(v -> Map.of(
-                    "id", v.getId(),
-                    "type", v.getType().name(),
-                    "position", v.getPosition()))
-            .toList();
+        map.put("signals", Map.of(
+                "horizontal", intersection.getHorizontalLight().getCurrentColor(),
+                "vertical", intersection.getVerticalLight().getCurrentColor()
+        ));
 
-    map.put("vehicles", vehicleList);
-    return map;
-}
+        map.put("vehicles", Map.of(
+                "horizontal", toVehicleList(intersection.getHorizontalLane().getVehicles()),
+                "vertical", toVehicleList(intersection.getVerticalLane().getVehicles())
+        ));
 
+        map.put("config", Map.of(
+                "laneLength", Intersection.LANE_LENGTH,
+                "junctionPosition", Intersection.JUNCTION_POSITION,
+                "stopPositions", Map.of(
+                        "horizontal", Intersection.HORIZONTAL_STOP_POSITION,
+                        "vertical", Intersection.VERTICAL_STOP_POSITION
+                )
+        ));
+        return map;
+    }
+
+    private List<Map<String, Object>> toVehicleList(List<Vehicle> vehicles) {
+        return vehicles.stream()
+                .map(v -> {
+                    Map<String, Object> map = new HashMap<>();
+                    map.put("id", v.getId());
+                    map.put("type", v.getType().name());
+                    map.put("position", v.getPosition());
+                    return map;
+                })
+                .toList();
+    }
 
 
     // POST to manually change the traffic light
@@ -50,8 +74,11 @@ public Map<String, Object> getStatus() {
 
     // POST to add a new vehicle
     @PostMapping("/vehicle/add")
-    public void addVehicle(@RequestParam VehicleType type) {
-        trafficService.addVehicle(type);
+    public void addVehicle(
+            @RequestParam VehicleType type,
+            @RequestParam(defaultValue = "HORIZONTAL") LaneDirection direction
+    ) {
+        trafficService.addVehicle(type, direction);
     }
 
     @GetMapping("/test")

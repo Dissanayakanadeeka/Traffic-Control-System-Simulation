@@ -3,65 +3,137 @@ package com.Simulation.model;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.Simulation.model.state.GreenState;
+import com.Simulation.model.state.RedState;
+import com.Simulation.model.state.YellowState;
+
 public class Intersection {
 
-    public static final int LANE_LENGTH = 10; // How many "units" long the lane is
-    public static final int VEHICLE_STOP_POSITION = 5; // Where the first vehicle stops at a red/yellow light
-    public static final int VEHICLE_SPACING = 3; // Spacing between stopped vehicles
+    public static final int LANE_LENGTH = 12;
+    public static final int JUNCTION_POSITION = 6;
+    public static final int HORIZONTAL_STOP_POSITION = JUNCTION_POSITION - 2;
+    public static final int VERTICAL_STOP_POSITION = JUNCTION_POSITION - 2;
+    public static final int VEHICLE_SPACING = 3;
     public static final int VEHICLE_LENGTH = 2;
 
-    private TrafficLight trafficLight;
-    private Lane lane;
+    private final TrafficLight horizontalLight;
+    private final TrafficLight verticalLight;
+    private final Lane horizontalLane;
+    private final Lane verticalLane;
+    private SignalPhase signalPhase;
 
     public Intersection() {
-        this.trafficLight = new TrafficLight();
-        this.lane = new Lane();
+        this.horizontalLight = new TrafficLight();
+        this.verticalLight = new TrafficLight();
+        this.horizontalLane = new Lane();
+        this.verticalLane = new Lane();
+        this.signalPhase = SignalPhase.HORIZONTAL_GREEN;
+        applySignalPhase();
     }
 
     public void tick() {
-    List<Vehicle> vehiclesToProcess = new ArrayList<>(lane.getVehicles());
+        processLane(horizontalLane, horizontalLight, HORIZONTAL_STOP_POSITION);
+        processLane(verticalLane, verticalLight, VERTICAL_STOP_POSITION);
+    }
 
-    for (int i = 0; i < vehiclesToProcess.size(); i++) {
-        
-        Vehicle vehicle = vehiclesToProcess.get(i);
+    public void advanceSignals() {
+        signalPhase = signalPhase.next();
+        applySignalPhase();
+    }
 
+    public TrafficLight getHorizontalLight() {
+        return horizontalLight;
+    }
 
-        // 🟢 GREEN LIGHT → everyone moves
-        if ("GREEN".equals(trafficLight.getCurrentColor())) {
-            vehicle.setPosition(vehicle.getPosition() + 1);
-            continue;
-        }
+    public TrafficLight getVerticalLight() {
+        return verticalLight;
+    }
 
-        // 🔴🟡 RED or YELLOW
-        if (i == 0) {
-            // First vehicle
-            if (vehicle.getPosition() < VEHICLE_STOP_POSITION) {
+    public Lane getHorizontalLane() {
+        return horizontalLane;
+    }
+
+    public Lane getVerticalLane() {
+        return verticalLane;
+    }
+
+    public Lane getLane(LaneDirection direction) {
+        return direction == LaneDirection.HORIZONTAL ? horizontalLane : verticalLane;
+    }
+
+    private void processLane(Lane lane, TrafficLight light, int stopPosition) {
+        List<Vehicle> vehiclesToProcess = new ArrayList<>(lane.getVehicles());
+
+        for (int i = 0; i < vehiclesToProcess.size(); i++) {
+            Vehicle vehicle = vehiclesToProcess.get(i);
+
+            if ("GREEN".equals(light.getCurrentColor())) {
                 vehicle.setPosition(vehicle.getPosition() + 1);
+                continue;
             }
-            // 🚫 DO NOTHING if it already passed stop line
-        } else {
-            Vehicle front = vehiclesToProcess.get(i - 1);
-            int targetPosition = front.getPosition() - VEHICLE_SPACING;
 
-            if (vehicle.getPosition() > targetPosition) {
-                vehicle.setPosition(targetPosition);
+            if (vehicle.getPosition() > stopPosition) {
+                vehicle.setPosition(vehicle.getPosition() + 1);
+                continue;
+            }
+
+            if (i == 0) {
+                if (vehicle.getPosition() < stopPosition) {
+                    int nextPosition = vehicle.getPosition() + 1;
+                    vehicle.setPosition(Math.min(nextPosition, stopPosition));
+                }
+            } else {
+                Vehicle front = vehiclesToProcess.get(i - 1);
+                int maxPosition = Math.min(front.getPosition() - VEHICLE_SPACING, stopPosition);
+
+                if (vehicle.getPosition() < maxPosition) {
+                    vehicle.setPosition(vehicle.getPosition() + 1);
+                } else if (vehicle.getPosition() > maxPosition) {
+                    vehicle.setPosition(maxPosition);
+                }
+            }
+        }
+
+        lane.clearVehicles();
+        vehiclesToProcess.stream()
+            .filter(v -> v.getPosition() <= LANE_LENGTH)
+            .forEach(lane::addVehicle);
+    }
+
+    private void applySignalPhase() {
+        switch (signalPhase) {
+            case HORIZONTAL_GREEN -> {
+                horizontalLight.setState(new GreenState());
+                verticalLight.setState(new RedState());
+            }
+            case HORIZONTAL_YELLOW -> {
+                horizontalLight.setState(new YellowState());
+                verticalLight.setState(new RedState());
+            }
+            case VERTICAL_GREEN -> {
+                horizontalLight.setState(new RedState());
+                verticalLight.setState(new GreenState());
+            }
+            case VERTICAL_YELLOW -> {
+                horizontalLight.setState(new RedState());
+                verticalLight.setState(new YellowState());
             }
         }
     }
 
-    // 🚗 Remove vehicles that passed the intersection
-    lane.clearVehicles();
-    vehiclesToProcess.stream()
-        .filter(v -> v.getPosition() <= LANE_LENGTH)
-        .forEach(lane::addVehicle);
-}
+    private enum SignalPhase {
+        HORIZONTAL_GREEN,
+        HORIZONTAL_YELLOW,
+        VERTICAL_GREEN,
+        VERTICAL_YELLOW;
 
-
-    public TrafficLight getTrafficLight() {
-        return trafficLight;
-    }
-
-    public Lane getLane() {
-        return lane;
+        public SignalPhase next() {
+            return switch (this) {
+                case HORIZONTAL_GREEN -> HORIZONTAL_YELLOW;
+                case HORIZONTAL_YELLOW -> VERTICAL_GREEN;
+                case VERTICAL_GREEN -> VERTICAL_YELLOW;
+                case VERTICAL_YELLOW -> HORIZONTAL_GREEN;
+            };
+        }
     }
 }
